@@ -351,6 +351,24 @@ func (u *UI) launchVirtualDialog() {
 	}
 }
 
+// launchVirtualApp shares the independent-window runner with app cards and islands.
+func (u *UI) launchVirtualApp(serial, pkg string, prefs domain.VirtualPreferences, options domain.Options, returnHome bool) {
+	if pkg == "" {
+		return
+	}
+	display := domain.VirtualDisplay{
+		Width: prefs.Width, Height: prefs.Height, DPI: prefs.DPI,
+		SystemDecorations: prefs.SystemDecorations, DestroyOnClose: prefs.DestroyOnClose,
+		IMEPolicy: prefs.IMEPolicy, StartApp: pkg, ReturnHome: returnHome,
+	}
+	options.Keyboard = prefs.Keyboard
+	prefs.LastApp = pkg
+	u.rememberVirtualPreferences(serial, prefs, false)
+	if !u.openSessionWindow(serial, domain.SessionVirtual, &display, options, false) {
+		u.backend.StartVirtual(serial, options, display, false)
+	}
+}
+
 // Keep selection by package when search, sorting or asynchronous metadata changes.
 func (u *UI) virtualAppInstalled() bool {
 	if u.vd.selectedApp == "" {

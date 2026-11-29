@@ -133,7 +133,7 @@ func (s *Service) FetchApps(serial string) {
 		s.mu.Unlock()
 		s.wake()
 
-		apps, err := s.tool.ListAppPackages(ctx, serial)
+		apps, err := s.tool.ListLaunchableAppPackages(ctx, serial)
 		// Installation details stay local. Names/icons are resolved separately
 		// from the package-keyed global cache, without a device fingerprint.
 		old := map[string]domain.AppInfo{}
@@ -142,7 +142,7 @@ func (s *Service) FetchApps(serial string) {
 		}
 		for i, a := range apps {
 			if cached := old[a.Package]; a.APKPath != "" && cached.APKPath == a.APKPath && a.VersionCode != "" && cached.VersionCode == a.VersionCode {
-				apps[i].Label, apps[i].VersionName, apps[i].SizeBytes, apps[i].CanLaunch = cached.Label, cached.VersionName, cached.SizeBytes, cached.CanLaunch
+				apps[i].Label, apps[i].VersionName, apps[i].SizeBytes = cached.Label, cached.VersionName, cached.SizeBytes
 				apps[i].InstalledAt = cached.InstalledAt
 			}
 		}

@@ -152,27 +152,15 @@ def release_notes(version, commit):
 
 ## 更新内容
 
-- 文件管理新增右键菜单，支持多选上传文件、上传整个文件夹。
-- 应用改为紧凑卡片展示，名称显示更完整，宽屏可显示更多列。
-- 默认只显示用户应用，系统应用图标按需加载，支持按名称、大小、安装时间排序。
-- 点击应用右侧三个点可查看详细信息，列表新增滚动条。
-- 新增手机横屏和平板横屏模式。
-- 默认关闭虚拟屏幕后结束其中的应用任务，避免应用跳到手机前台。
-- 自动记住每台设备的虚拟屏幕设置和上次应用，也可在设置中修改。
-- 平板模式新增外接键盘模式，配合手机输入法输入中文，兼容性取决于手机和输入法。
-- 修复“打开目录”报错。
+- 应用卡片新增“启动”按钮，直接沿用同一设备灵动岛当前的手机／平板模式；未开启灵动岛时使用设备已保存的虚拟屏幕设置。
+- 应用列表和虚拟屏幕应用选择仅展示有手机或电视桌面启动入口的应用，过滤无启动入口的后台服务、插件等组件，保留用户／系统分类。
+- 更新旧应用列表缓存；桌面入口或用户／系统分类查询失败时保留上次列表并提示错误，避免列表被清空或所有应用被误归为系统应用。
 
 ## What's new
 
-- Right-click file actions, multi-file uploads, and whole-folder uploads.
-- Compact app cards with readable names and more columns on wider windows.
-- User apps shown by default; system app icons load on request. Sort by name, size, or installation date.
-- Open app details from the three-dot button and browse with the new scrollbar.
-- Phone landscape and tablet landscape presets.
-- Closing a virtual display ends its app tasks by default, keeping them from jumping to the phone screen.
-- Virtual display settings and the last app are remembered per device and editable in Settings.
-- External keyboard mode for tablet displays, using the phone's input method for Chinese. Compatibility varies by phone and input method.
-- Fixed errors when opening local folders.
+- Start apps directly from their cards, using the same device's active island phone/tablet mode or its saved virtual-display settings when no island is open.
+- App cards and the virtual-display app picker show only apps with phone or TV launcher entries, hiding background services and plugins without a launcher entry while keeping user/system filters.
+- Refresh old app-list caches. If launcher or user/system queries fail, keep the previous list and show an error instead of emptying it or misclassifying every app as a system app.
 
 Windows：EXE / ZIP；macOS：DMG / ZIP；Linux：DEB / tar.gz，均附带 adb 与 scrcpy。
 

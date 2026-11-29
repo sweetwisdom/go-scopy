@@ -289,15 +289,7 @@ func (s *sessionWindow) launchIndependentApp(pkg string) {
 			prefs.IMEPolicy = "local"
 		}
 	}
-	display := domain.VirtualDisplay{Width: prefs.Width, Height: prefs.Height, DPI: prefs.DPI, SystemDecorations: prefs.SystemDecorations, DestroyOnClose: prefs.DestroyOnClose, IMEPolicy: prefs.IMEPolicy}
-	options := s.options
-	options.Keyboard = prefs.Keyboard
-	prefs.LastApp = pkg
-	s.owner.rememberVirtualPreferences(s.serial, prefs, false)
-	display.StartApp, display.ReturnHome = pkg, true
-	if !s.owner.openSessionWindow(s.serial, domain.SessionVirtual, &display, options, false) {
-		s.owner.backend.StartVirtual(s.serial, options, display, false)
-	}
+	s.owner.launchVirtualApp(s.serial, pkg, prefs, s.options, true)
 }
 
 // Recording is a scrcpy startup option. Use the existing graceful restart path

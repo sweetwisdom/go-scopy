@@ -53,8 +53,44 @@ func runWorkspaceHelper(args []string, mode string) {
 			break
 		}
 		fmt.Printf("package:/data/app/%s/base.apk=com.example versionCode:42\n", serial)
+		if strings.HasPrefix(mode, "launcher-") {
+			fmt.Print("package:/system/app/Settings/base.apk=com.android.settings versionCode:42\n" +
+				"package:/data/app/service/base.apk=com.example.service versionCode:42\n" +
+				"package:/data/app/tv/base.apk=com.example.tv versionCode:42\n" +
+				"package:/system/app/Provider/base.apk=com.android.provider versionCode:42\n")
+		}
 	case strings.Contains(joined, "pm list packages -3"):
+		if mode == "launcher-classification-fail" {
+			fmt.Println("Unknown command: list packages")
+			break
+		}
 		fmt.Println("package:com.example")
+		if strings.HasPrefix(mode, "launcher-") {
+			fmt.Print("package:com.example.service\npackage:com.example.tv\n")
+		}
+	case strings.Contains(joined, "query-activities"):
+		if mode == "launcher-fail" || (mode == "launcher-legacy" && strings.Contains(joined, "cmd package")) {
+			fmt.Println("Unknown command: query-activities")
+			break
+		}
+		if !strings.Contains(joined, "--user current") || !strings.Contains(joined, "--query-flags 33280") {
+			fmt.Fprintln(os.Stderr, "launcher query omitted current user or disabled components")
+			os.Exit(1)
+		}
+		if mode == "launcher-empty" {
+			fmt.Println("No activities found")
+		} else if strings.Contains(joined, "LEANBACK_LAUNCHER") {
+			if strings.HasPrefix(mode, "launcher-") {
+				fmt.Print("com.example.tv/.TVActivity\ncom.example/.TVActivity\n")
+			} else {
+				fmt.Println("No activities found")
+			}
+		} else {
+			fmt.Println("com.example/.MainActivity")
+			if strings.HasPrefix(mode, "launcher-") {
+				fmt.Print("com.android.settings/com.android.settings.Settings\ncom.example/.AliasActivity\n")
+			}
+		}
 	case strings.Contains(joined, "screencap"):
 		if mode == "slow-preview" {
 			time.Sleep(400 * time.Millisecond)

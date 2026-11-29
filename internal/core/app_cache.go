@@ -19,6 +19,7 @@ import (
 )
 
 const (
+	appCacheVersion    = 2 // Installation snapshots contain launcher apps only.
 	appCacheIndexLimit = 8 << 20
 	appCacheIconLimit  = 4 << 20
 	appCacheTotalLimit = 64 << 20
@@ -94,7 +95,7 @@ func (s *Service) loadAppCache(key string) ([]domain.AppInfo, error) {
 	if err := json.Unmarshal(data, &index); err != nil {
 		return nil, err
 	}
-	if index.Version != 1 || len(index.Apps) > 10000 {
+	if index.Version != appCacheVersion || len(index.Apps) > 10000 {
 		return nil, errors.New("invalid app cache index")
 	}
 	apps := make([]domain.AppInfo, 0, len(index.Apps))
@@ -170,7 +171,7 @@ func (s *Service) saveAppCacheLocked(key string, apps []domain.AppInfo) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	index := appCacheIndex{Version: 1, Apps: make([]cachedApp, 0, len(apps))}
+	index := appCacheIndex{Version: appCacheVersion, Apps: make([]cachedApp, 0, len(apps))}
 	total := 0
 	written := map[string]bool{}
 	for _, a := range apps {

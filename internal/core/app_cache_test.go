@@ -92,7 +92,7 @@ func TestAppCacheDamagedIconsAndIndexAreDisposable(t *testing.T) {
 		t.Fatal("refresh failed to repair damaged file", err)
 	}
 	indexPath := filepath.Join(s.appCacheDir(key), "apps.json")
-	malicious := appCacheIndex{Version: 1, Apps: []cachedApp{{AppInfo: domain.AppInfo{Package: "com.test", IconPNG: icon}, Icon: "../outside"}}}
+	malicious := appCacheIndex{Version: appCacheVersion, Apps: []cachedApp{{AppInfo: domain.AppInfo{Package: "com.test", IconPNG: icon}, Icon: "../outside"}}}
 	data, _ := json.Marshal(malicious)
 	if err := os.WriteFile(indexPath, data, 0600); err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestAppCacheDamagedIconsAndIndexAreDisposable(t *testing.T) {
 	if err != nil || len(got[0].IconPNG) != 0 {
 		t.Fatal("inline/traversal icon accepted", err)
 	}
-	for _, data := range [][]byte{[]byte("{broken"), []byte(`{"Version":2}`), []byte(`{"Version":1,"Apps":[{"Package":""}]}`)} {
+	for _, data := range [][]byte{[]byte("{broken"), []byte(`{"Version":1}`), []byte(`{"Version":2,"Apps":[{"Package":""}]}`)} {
 		if err := os.WriteFile(indexPath, data, 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -125,6 +125,12 @@ func runAppsHelper(args []string, mode string) {
 		fmt.Println("package:/data/app/new/base.apk=com.example.new")
 	case strings.Contains(joined, "pm list packages -3"):
 		fmt.Println("package:com.example.new")
+	case strings.Contains(joined, "query-activities"):
+		if strings.Contains(joined, "LEANBACK_LAUNCHER") {
+			fmt.Println("No activities found")
+		} else {
+			fmt.Println("com.example.new/.MainActivity")
+		}
 	default:
 		fmt.Fprintln(os.Stderr, "Agent unavailable in helper")
 		os.Exit(1)

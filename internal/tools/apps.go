@@ -24,7 +24,7 @@ var (
 )
 
 // ListApps retains the complete Agent read for callers that explicitly need it.
-// Interactive package pages use ListAppPackages so icons never delay the list.
+// Interactive pages use ListLaunchableAppPackages so icons never delay the list.
 func (t Tools) ListApps(ctx context.Context, serial string) ([]AppInfo, error) {
 	if apps, err := t.listAppsAgent(ctx, serial); err == nil && len(apps) > 0 {
 		return apps, nil
@@ -42,22 +42,30 @@ func (t Tools) ListAppMetadata(ctx context.Context, serial string) ([]AppInfo, e
 func (t Tools) ListAppPackages(ctx context.Context, serial string) ([]AppInfo, error) {
 	// Keep initial listing responsive. Expensive package dumps and a du call
 	// per APK directory are deliberately deferred from the list operation.
-	out, err := t.Device(ctx, serial, "shell", "pm list packages -f --show-versioncode")
+	out, err := t.Device(ctx, serial, "shell", "pm list packages -f --show-versioncode --user current")
 	if err != nil || (len(parseAppPackages(string(out))) == 0 && strings.TrimSpace(string(out)) != "") {
 		// Some older package managers print an unsupported-option error but exit 0.
-		out, err = t.Device(ctx, serial, "shell", "pm list packages -f")
+		out, err = t.Device(ctx, serial, "shell", "pm list packages -f --user current")
 	}
 	if err != nil {
 		return nil, err
 	}
 	all := parseAppPackages(string(out))
 	third := map[string]bool{}
-	if out, err := t.Device(ctx, serial, "shell", "pm list packages -3"); err == nil {
-		for _, line := range strings.Split(string(out), "\n") {
-			if pkg, ok := strings.CutPrefix(strings.TrimSpace(line), "package:"); ok {
-				third[pkg] = true
-			}
+	out, err = t.Device(ctx, serial, "shell", "pm list packages -3 --user current")
+	if err != nil {
+		return nil, fmt.Errorf("读取用户应用分类失败：%w", err)
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
 		}
+		pkg, ok := strings.CutPrefix(line, "package:")
+		if !ok || pkg == "" || strings.ContainsAny(pkg, " \t\r") {
+			return nil, fmt.Errorf("无法识别用户应用分类返回内容：%.200s", line)
+		}
+		third[pkg] = true
 	}
 	apps := make([]AppInfo, 0, len(all))
 	for _, a := range all {

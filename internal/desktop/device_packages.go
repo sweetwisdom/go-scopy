@@ -243,6 +243,9 @@ func (u *UI) appRow(f *flex.Frame, d domain.Device, a domain.AppInfo) {
 				u.wake.Invalidate()
 			}
 			f.Text(appSizeLabel(a.SizeBytes)).FontSize(12).Color(u.c.muted).Grow(1)
+			if f.Button(u.id("app-launch-"+a.Package), "启动").Outline().Small().Disabled(!ready).Clicked() {
+				u.launchPackageApp(d.Serial, a.Package)
+			}
 			if f.Button(u.id("app-menu-"+a.Package), "⋮").Ghost().Small().Clicked() {
 				u.apps.menuFor = a.Package
 				u.apps.detailsSerial = d.Serial
@@ -253,6 +256,18 @@ func (u *UI) appRow(f *flex.Frame, d domain.Device, a domain.AppInfo) {
 	if ready && !a.System && !meta.Resolved && meta.Error == "" {
 		u.apps.rows = append(u.apps.rows, appMetaRow{box: row, serial: d.Serial, app: a})
 	}
+}
+
+// Prefer the live island's mode, including changes not yet saved by a launch.
+func (u *UI) launchPackageApp(serial, pkg string) {
+	if u.dialogDevice(serial).State != "device" {
+		return
+	}
+	if s := u.sessionWindows[domain.SessionID(serial, domain.SessionMirror)]; s != nil && !s.closing && !s.ended && !s.disposed {
+		s.launchIndependentApp(pkg)
+		return
+	}
+	u.launchVirtualApp(serial, pkg, u.state.Settings.VirtualOptionsFor(serial), u.state.Settings.OptionsFor(serial), false)
 }
 
 func (u *UI) appIsSystem(apps []domain.AppInfo, pkg string) bool {
