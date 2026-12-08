@@ -65,6 +65,7 @@ type Settings struct {
 	VirtualDevices               map[string]VirtualPreferences `json:"virtualDisplayDevices,omitempty"`
 	ScreenPreviewIntervalSeconds int                           `json:"screenPreviewIntervalSeconds"`
 	Theme                        string                        `json:"theme"`
+	ExitOnClose                  bool                          `json:"exitOnClose"`
 	ADBPath                      string                        `json:"adbPath,omitempty"`
 	ScrcpyPath                   string                        `json:"scrcpyPath,omitempty"`
 	OutputDir                    string                        `json:"outputDir"`

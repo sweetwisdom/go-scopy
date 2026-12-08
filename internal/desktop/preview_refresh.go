@@ -62,7 +62,7 @@ func (r *previewRefreshState) step(now time.Time, serial string, interval time.D
 func (u *UI) syncPreviewRefresh(now time.Time) {
 	backend, supported := u.backend.(domain.ScreenPreviewBackend)
 	serial := ""
-	if supported && !u.windowClosed && !u.minimized && !u.closing && !u.connecting && u.section == "devices" && u.deviceTab == "overview" {
+	if supported && !u.windowClosed && !u.minimized && (u.mainWindow == nil || !u.mainWindow.Hidden()) && !u.closing && !u.connecting && u.section == "devices" && u.deviceTab == "overview" {
 		for _, d := range u.state.Devices {
 			if d.Serial == u.selected && d.State == "device" {
 				serial = d.Serial

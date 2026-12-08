@@ -23,6 +23,26 @@ func TestMain(m *testing.M) {
 	if os.Getenv("GOSCOPY_TOOL_HELPER") == "1" {
 		a := os.Args[1:]
 		joined := strings.Join(a, " ")
+		if expected := os.Getenv("GOSCOPY_DOWNLOAD_TARGET"); expected != "" && len(a) >= 3 && a[len(a)-3] == "pull" {
+			local, err := filepath.Abs(a[len(a)-1])
+			if err != nil || local != expected {
+				fmt.Fprintf(os.Stderr, "download destination mismatch: %q, want %q", local, expected)
+				os.Exit(1)
+			}
+			if os.Getenv("GOSCOPY_DOWNLOAD_FOLDER") == "1" {
+				if err := os.MkdirAll(local, 0700); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(1)
+				}
+				local = filepath.Join(local, "内容.txt")
+			}
+			if err := os.WriteFile(local, []byte("downloaded content"), 0600); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			fmt.Println("1 file pulled")
+			os.Exit(0)
+		}
 		if mode := os.Getenv("GOSCOPY_WORKSPACE_HELPER"); mode != "" {
 			runWorkspaceHelper(a, mode)
 			return
@@ -342,5 +362,46 @@ func TestFileTasksKeepIDsAndProtectLocalDownloads(t *testing.T) {
 	s.FileTask("test-serial", fileview.Operation{Action: "delete", Path: "/", Recursive: true})
 	if task := taskResult(t, s); task.Status != "error" {
 		t.Fatal("root deletion accepted")
+	}
+}
+
+func TestDownloadsUseExplicitDestinationInUnicodeDirectory(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		folder, useDefault bool
+	}{
+		{"中文 文件.txt", false, false},
+		{"照片 素材", true, false},
+		{"默认保存.txt", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testService(t)
+			dir := filepath.Join(t.TempDir(), "oo.DATA", "下载")
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			target := filepath.Join(dir, tc.name)
+			t.Setenv("GOSCOPY_DOWNLOAD_TARGET", target)
+			if tc.folder {
+				t.Setenv("GOSCOPY_DOWNLOAD_FOLDER", "1")
+			}
+			pickerTarget := dir + string(filepath.Separator) + "."
+			if tc.useDefault {
+				s.state.Settings.OutputDir = dir
+				pickerTarget = ""
+			}
+			s.FileTask("test-serial", fileview.Operation{Action: "download", Path: "/sdcard/" + tc.name, Target: pickerTarget})
+			task := taskResult(t, s)
+			if task.Status != "done" || filepath.Clean(task.Path) != target {
+				t.Fatalf("download failed: %+v", task)
+			}
+			if tc.folder {
+				target = filepath.Join(target, "内容.txt")
+			}
+			content, err := os.ReadFile(target)
+			if err != nil || string(content) != "downloaded content" {
+				t.Fatalf("download content: %q, %v", content, err)
+			}
+		})
 	}
 }

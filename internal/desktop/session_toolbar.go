@@ -24,6 +24,7 @@ func (s *sessionWindow) openDock(title string) error {
 	}
 	s.window = window
 	s.native.Dock(s.collapsed)
+	s.scheduleAutoHide()
 	return nil
 }
 
@@ -34,7 +35,7 @@ func (s *sessionWindow) islandPointer(e ui.PointerEvent) ui.EventResult {
 	if e.Kind == ui.PointerDown && e.Button == ui.PointerButtonPrimary && e.Target == s.tree.ID(s.scope, "drag-island") {
 		s.dragging = true
 		s.native.BeginDrag()
-		return ui.EventResult{Handled: true}
+		return ui.EventResult{Handled: true, Repaint: true}
 	}
 	if s.dragging {
 		switch e.Kind {
@@ -44,12 +45,16 @@ func (s *sessionWindow) islandPointer(e ui.PointerEvent) ui.EventResult {
 			s.native.EndDrag()
 			s.dragging = false
 		}
-		return ui.EventResult{Handled: true}
+		return ui.EventResult{Handled: true, Repaint: true}
 	}
 	return ui.EventResult{}
 }
 
 func (s *sessionWindow) paintTools(canvas *ui.Canvas, size ui.Size) {
+	if s.native != nil && s.native.Hidden() {
+		s.paintEdgeTab(canvas, size)
+		return
+	}
 	white, muted := ui.RGB(242, 244, 248), ui.RGB(140, 147, 160)
 	bg, border := ui.RGB(12, 13, 16), ui.RGB(44, 46, 53)
 	radius := float32(28)
@@ -62,8 +67,8 @@ func (s *sessionWindow) paintTools(canvas *ui.Canvas, size ui.Size) {
 	canvas.RoundedBorder(ui.Rect{X: inset, Y: inset, Width: size.Width - 2*inset, Height: size.Height - 2*inset}, radius-inset, 1, border, bg)
 
 	// Dedicated grip keeps window dragging separate from clicks on controls.
-	grip := ui.Rect{X: 10, Y: 8, Width: 34, Height: 32}
-	canvas.HitWithOptions(s.tree.ID(s.scope, "drag-island"), grip, "拖动灵动岛", ui.HitOptions{Role: ui.RoleButton, Cursor: ui.PointerCursorHand, Hint: "拖动后靠近屏幕边缘松手吸附"})
+	grip := ui.Rect{X: 3, Y: 3, Width: size.Width - 47, Height: 42}
+	canvas.HitWithOptions(s.tree.ID(s.scope, "drag-island"), grip, "拖动灵动岛", ui.HitOptions{Role: ui.RoleButton, Cursor: ui.PointerCursorHand, Hint: "拖动靠近屏幕四边自动吸附，拉开脱离"})
 	for i := 0; i < 2; i++ {
 		canvas.Rounded(ui.Rect{X: 20, Y: float32(21 + i*5), Width: 13, Height: 2}, 1, muted)
 	}
@@ -90,7 +95,7 @@ func (s *sessionWindow) paintTools(canvas *ui.Canvas, size ui.Size) {
 	if s.collapsed {
 		toggle, toggleLabel = "⌄", "展开控制面板"
 	}
-	toggleBounds := ui.Rect{X: 44, Y: 0, Width: size.Width - 44, Height: 48}
+	toggleBounds := ui.Rect{X: size.Width - 44, Y: 0, Width: 44, Height: 48}
 	id := s.tree.ID(s.scope, "toggle-tools")
 	canvas.HitWithOptions(id, toggleBounds, toggleLabel, ui.HitOptions{Role: ui.RoleButton, Cursor: ui.PointerCursorHand, Expandable: true, Expanded: !s.collapsed})
 	canvas.LabelCenter(toggle, ui.Rect{X: size.Width - 40, Y: 5, Width: 28, Height: 36}, ui.TextStyle{Size: 17, Color: muted})

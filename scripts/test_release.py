@@ -161,9 +161,9 @@ class ReleaseChecks(unittest.TestCase):
         self.assertIn('Architecture: arm64\n', control)
         self.assertIn('Depends: libc6 (>= 2.39)', control)
         notes = verify.release_notes(VERSION, COMMIT)
-        for feature in ['应用卡片', '“启动”', '灵动岛', '手机／平板', '已保存',
-                        '桌面启动入口', '后台服务', '用户／系统', '保留上次列表',
-                        'Start apps directly', 'phone or TV launcher entries', 'keep the previous list',
+        for feature in ['灵动岛', '四边', '后台运行', '托盘', '未保存脚本',
+                        '多次启动', '下载路径', '中文路径',
+                        'single running instance', 'Unicode path', 'overwrite protection',
                         "What's new", 'DMG', 'DEB', VERSION, COMMIT]:
             self.assertIn(feature, notes)
 

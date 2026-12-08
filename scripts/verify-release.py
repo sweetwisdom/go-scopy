@@ -152,15 +152,17 @@ def release_notes(version, commit):
 
 ## 更新内容
 
-- 应用卡片新增“启动”按钮，直接沿用同一设备灵动岛当前的手机／平板模式；未开启灵动岛时使用设备已保存的虚拟屏幕设置。
-- 应用列表和虚拟屏幕应用选择仅展示有手机或电视桌面启动入口的应用，过滤无启动入口的后台服务、插件等组件，保留用户／系统分类。
-- 更新旧应用列表缓存；桌面入口或用户／系统分类查询失败时保留上次列表并提示错误，避免列表被清空或所有应用被误归为系统应用。
+- Windows 灵动岛拖动接近四边自动吸附，拉开脱离；离开后隐藏为简洁圆角块，悬停恢复，改进顶部吸附。
+- 设置中可选择关闭主窗口后“后台运行”到托盘或“退出程序”；托盘支持打开主窗口和退出，退出保留活动会话与未保存脚本确认。
+- 多次启动只保留一个程序，重复启动会恢复后台主窗口。
+- 修复 Windows 下载路径传递，明确目标文件路径，并以目标父目录作为 adb 工作目录，改善中文路径兼容性，保留同名项目防覆盖。
 
 ## What's new
 
-- Start apps directly from their cards, using the same device's active island phone/tablet mode or its saved virtual-display settings when no island is open.
-- App cards and the virtual-display app picker show only apps with phone or TV launcher entries, hiding background services and plugins without a launcher entry while keeping user/system filters.
-- Refresh old app-list caches. If launcher or user/system queries fail, keep the previous list and show an error instead of emptying it or misclassifying every app as a system app.
+- Snap the Windows control island to all four edges while dragging, pull away to detach, and hover over its simple edge tab to restore it. Improve top-edge docking.
+- Choose background operation in the system tray or application exit when closing the main window. Tray exit preserves active-session and unsaved-script confirmation.
+- Keep a single running instance per user; later launches restore the existing background window.
+- Pass an explicit download destination and use its parent as adb's working directory on Windows, improving Unicode path handling while preserving overwrite protection.
 
 Windows：EXE / ZIP；macOS：DMG / ZIP；Linux：DEB / tar.gz，均附带 adb 与 scrcpy。
 

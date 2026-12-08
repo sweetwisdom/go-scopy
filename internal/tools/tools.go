@@ -63,10 +63,17 @@ func Command(ctx context.Context, path string, args ...string) *exec.Cmd {
 }
 
 func (t Tools) Run(ctx context.Context, args ...string) ([]byte, error) {
+	return t.runInDir(ctx, "", args...)
+}
+
+func (t Tools) runInDir(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	if t.ADB == "" {
 		return nil, errors.New("adb 未就绪")
 	}
 	c := Command(ctx, t.ADB, append([]string{"-P", "5037"}, args...)...)
+	if dir != "" {
+		c.Dir = dir
+	}
 	c.Env = localADBEnvironment(t.ADB)
 	var stderr limitedBuffer
 	c.Stderr = &stderr

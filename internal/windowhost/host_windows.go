@@ -35,6 +35,7 @@ var (
 	showWindow     = user.NewProc("ShowWindow")
 	isIconic       = user.NewProc("IsIconic")
 	keybdEvent     = user.NewProc("keybd_event")
+	asyncKeyState  = user.NewProc("GetAsyncKeyState")
 	gdi            = syscall.NewLazyDLL("gdi32.dll")
 	roundRegion    = gdi.NewProc("CreateRoundRectRgn")
 	deleteObject   = gdi.NewProc("DeleteObject")
@@ -94,6 +95,9 @@ type Host struct {
 	dragStart         point
 	dragRect          rect
 	dragging, moved   bool
+	hidden            bool
+	shownRect         rect
+	lastInside        time.Time
 }
 
 func New(title string) *Host { return &Host{title: title} }
@@ -166,6 +170,7 @@ func (h *Host) Dock(collapsed bool) {
 		h.RefreshDock()
 		return
 	}
+	h.reveal()
 	dpi := dpiOf(h.dock)
 	w, height := int32(236), int32(48)
 	if !collapsed {
@@ -175,11 +180,12 @@ func (h *Host) Dock(collapsed bool) {
 	var current rect
 	getRect.Call(h.dock, uintptr(unsafe.Pointer(&current)))
 	work := workArea(h.dock)
-	gap := scaled(12, dpi)
+	gap := int32(0)
 	x, y := (current.left+current.right-w)/2, current.top
 	if !h.placed {
-		x = work.left + (work.right-work.left-w)/2
-		h.anchorY = -1
+		h.anchorX = 1
+		y = work.top + (work.bottom-work.top-height)/2
+		h.lastInside = time.Now()
 	}
 	if h.anchorX == -1 {
 		x = work.left + gap
@@ -213,8 +219,8 @@ func (h *Host) RefreshDock() {
 		return
 	}
 	radius := scaled(28, dpi)
-	if h.collapsed {
-		radius = height / 2
+	if h.collapsed || h.hidden {
+		radius = min(w, height) / 2
 	}
 	// HRGN has binary coverage. Keep its coarse hit-test shape outside the
 	// painted curve so it cannot cut off DirectComposition's alpha fringe.
@@ -234,6 +240,7 @@ func (h *Host) BeginDrag() {
 	if h.dock == 0 {
 		return
 	}
+	h.reveal()
 	cursorPosition.Call(uintptr(unsafe.Pointer(&h.dragStart)))
 	getRect.Call(h.dock, uintptr(unsafe.Pointer(&h.dragRect)))
 	h.dragging, h.moved = true, false
@@ -250,7 +257,12 @@ func (h *Host) MoveDrag() {
 		return
 	}
 	h.moved = true
-	position.Call(h.dock, 0, uintptr(h.dragRect.left+dx), uintptr(h.dragRect.top+dy), 0, 0, 0x0015)
+	r := rect{h.dragRect.left + dx, h.dragRect.top + dy, h.dragRect.right + dx, h.dragRect.bottom + dy}
+	// Select the monitor at the pointer, even before the window has crossed it.
+	work := workAreaAt(cursor, h.dock)
+	dpi := dpiOf(h.dock)
+	r, h.anchorX, h.anchorY = snapDragRect(r, work, scaled(40, dpi), scaled(64, dpi), h.anchorX, h.anchorY)
+	position.Call(h.dock, 0, uintptr(r.left), uintptr(r.top), 0, 0, 0x0015)
 }
 func (h *Host) EndDrag() {
 	if !h.dragging {
@@ -258,13 +270,14 @@ func (h *Host) EndDrag() {
 	}
 	h.MoveDrag()
 	h.dragging = false
+	h.lastInside = time.Now()
 	if !h.moved {
 		return
 	}
 	var r rect
 	getRect.Call(h.dock, uintptr(unsafe.Pointer(&r)))
 	dpi := dpiOf(h.dock)
-	r, h.anchorX, h.anchorY = snapRect(r, workArea(h.dock), scaled(24, dpi), scaled(12, dpi))
+	r, h.anchorX, h.anchorY = snapRect(r, workArea(h.dock), scaled(40, dpi), 0)
 	position.Call(h.dock, 0, uintptr(r.left), uintptr(r.top), 0, 0, 0x0015)
 	h.RefreshDock()
 }
@@ -280,17 +293,65 @@ func snapRect(r, work rect, threshold, gap int32) (rect, int, int) {
 	x := max(work.left, min(r.left, work.right-w))
 	y := max(work.top, min(r.top, work.bottom-height))
 	ax, ay := 0, 0
-	if abs32(x-work.left) <= threshold {
-		x, ax = work.left+gap, -1
-	} else if abs32(work.right-x-w) <= threshold {
-		x, ax = work.right-gap-w, 1
+	// Select one nearest edge. At corners top/bottom win ties, so the tab's
+	// orientation never depends on an unrelated horizontal anchor.
+	distance := threshold + 1
+	for _, edge := range []struct {
+		d      int32
+		ax, ay int
+	}{
+		{abs32(y - work.top), 0, -1}, {abs32(work.bottom - y - height), 0, 1},
+		{abs32(x - work.left), -1, 0}, {abs32(work.right - x - w), 1, 0},
+	} {
+		if edge.d < distance {
+			distance, ax, ay = edge.d, edge.ax, edge.ay
+		}
 	}
-	if abs32(y-work.top) <= threshold {
-		y, ay = work.top+gap, -1
-	} else if abs32(work.bottom-y-height) <= threshold {
-		y, ay = work.bottom-gap-height, 1
+	if ax < 0 {
+		x = work.left + gap
+	}
+	if ax > 0 {
+		x = work.right - w - gap
+	}
+	if ay < 0 {
+		y = work.top + gap
+	}
+	if ay > 0 {
+		y = work.bottom - height - gap
 	}
 	return rect{x, y, x + w, y + height}, ax, ay
+}
+
+func snapDragRect(r, work rect, threshold, release int32, ax, ay int) (rect, int, int) {
+	w, height := r.right-r.left, r.bottom-r.top
+	// Hysteresis lets the user slide along an edge without chatter, and pull
+	// away deliberately. All calculations use the original drag offset.
+	switch {
+	case ay < 0 && r.top <= work.top+release:
+		r.top, r.bottom = work.top, work.top+height
+	case ay > 0 && r.bottom >= work.bottom-release:
+		r.top, r.bottom = work.bottom-height, work.bottom
+	case ax < 0 && r.left <= work.left+release:
+		r.left, r.right = work.left, work.left+w
+	case ax > 0 && r.right >= work.right-release:
+		r.left, r.right = work.right-w, work.right
+	default:
+		return snapRect(r, work, threshold, 0)
+	}
+	x := max(work.left, min(r.left, work.right-w))
+	y := max(work.top, min(r.top, work.bottom-height))
+	return rect{x, y, x + w, y + height}, ax, ay
+}
+
+func workAreaAt(cursor point, fallback uintptr) rect {
+	// MonitorFromRect avoids packing a POINT into architecture-specific ABI arguments.
+	r := rect{cursor.x, cursor.y, cursor.x + 1, cursor.y + 1}
+	m, _, _ := user.NewProc("MonitorFromRect").Call(uintptr(unsafe.Pointer(&r)), 2)
+	d := monitorDetails{size: uint32(unsafe.Sizeof(monitorDetails{}))}
+	if ok, _, _ := monitorInfo.Call(m, uintptr(unsafe.Pointer(&d))); ok != 0 {
+		return d.work
+	}
+	return workArea(fallback)
 }
 
 func (h *Host) Focus() {
@@ -350,4 +411,91 @@ func (h *Host) Release() {
 	h.target = 0
 	h.mu.Unlock()
 	h.dock, h.dragging = 0, false
+}
+
+func (h *Host) Hidden() bool { return h.hidden }
+
+// AutoHide is polled on the UI thread, including while only the edge tab is visible.
+func (h *Host) AutoHide(now time.Time) {
+	if h.dock == 0 || h.dragging {
+		return
+	}
+	var r rect
+	if ok, _, _ := getRect.Call(h.dock, uintptr(unsafe.Pointer(&r))); ok == 0 {
+		return
+	}
+	var cursor point
+	if ok, _, _ := cursorPosition.Call(uintptr(unsafe.Pointer(&cursor))); ok == 0 {
+		return
+	}
+	hover := r
+	if !h.hidden {
+		// Keep the revealed panel open while the pointer crosses the small gap
+		// between the screen edge and the controls.
+		work := workArea(h.dock)
+		if h.anchorX < 0 {
+			hover.left = work.left
+		}
+		if h.anchorX > 0 {
+			hover.right = work.right
+		}
+		if h.anchorY < 0 {
+			hover.top = work.top
+		}
+		if h.anchorY > 0 {
+			hover.bottom = work.bottom
+		}
+	}
+	inside := cursor.x >= hover.left && cursor.x < hover.right && cursor.y >= hover.top && cursor.y < hover.bottom
+	if !h.hidden && (h.anchorX != 0 || h.anchorY != 0) {
+		tab := edgeTabRect(r, workArea(h.dock), h.anchorX, h.anchorY, dpiOf(h.dock))
+		inside = inside || (cursor.x >= tab.left && cursor.x < tab.right && cursor.y >= tab.top && cursor.y < tab.bottom)
+	}
+	pressed, _, _ := asyncKeyState.Call(1)
+	if inside || pressed&0x8000 != 0 {
+		h.lastInside = now
+		if inside {
+			h.reveal()
+		}
+		return
+	}
+	if h.hidden || (h.anchorX == 0 && h.anchorY == 0) || now.Sub(h.lastInside) < 900*time.Millisecond {
+		return
+	}
+	h.shownRect, h.hidden = r, true
+	r = edgeTabRect(r, workArea(h.dock), h.anchorX, h.anchorY, dpiOf(h.dock))
+	h.moveDock(r)
+}
+
+func (h *Host) reveal() {
+	if !h.hidden {
+		return
+	}
+	h.hidden = false
+	h.lastInside = time.Now()
+	h.moveDock(h.shownRect)
+}
+
+func (h *Host) moveDock(r rect) {
+	position.Call(h.dock, 0, uintptr(r.left), uintptr(r.top), uintptr(r.right-r.left), uintptr(r.bottom-r.top), 0x0014)
+	h.RefreshDock()
+}
+
+// The tab stays wholly in the work area, including monitors with negative origins.
+func edgeTabRect(shown, work rect, ax, ay int, dpi uintptr) rect {
+	thin, length := scaled(12, dpi), scaled(64, dpi)
+	if ay == 0 && ax != 0 {
+		y := max(work.top, min((shown.top+shown.bottom-length)/2, work.bottom-length))
+		x := work.left
+		if ax > 0 {
+			x = work.right - thin
+		}
+		return rect{x, y, x + thin, y + length}
+	}
+	x := max(work.left, min((shown.left+shown.right-length)/2, work.right-length))
+	y := work.top
+	if ay > 0 {
+		y = work.bottom - thin
+	}
+	return rect{x, y, x + length, y + thin}
 }

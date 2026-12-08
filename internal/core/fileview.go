@@ -117,7 +117,7 @@ func (s *Service) FileTask(serial string, op fileview.Operation) uint64 {
 			} else if !os.IsNotExist(err) {
 				return "", "", err
 			}
-			out, err := s.tool.Pull(ctx, serial, remote, target)
+			out, err := s.tool.Pull(ctx, serial, remote, destination)
 			return out, destination, err
 		default:
 			return "", "", errors.New("不支持的文件操作")

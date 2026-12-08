@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-scopy/go-scopy/internal/brand"
@@ -69,6 +70,9 @@ type UI struct {
 	deviceConnection                    deviceConnectionState
 	overviewTools                       []deviceConnectionState
 	application                         *app.Application
+	mainWindow                          *app.Window
+	tray                                *app.StatusItem
+	showRequested                       atomic.Bool
 	deviceTab                           string
 	terminals                           map[string]*terminalPanel
 	files                               filesState
@@ -215,6 +219,7 @@ func (u *UI) Config() app.Config {
 			u.wake.Invalidate()
 		},
 		OnClosed: func() {
+			u.tray.Remove()
 			u.windowClosed = true
 			u.previewRefresh.stopTimer()
 			// Programmatic Window.Close bypasses OnCloseRequest. Native views
@@ -225,22 +230,24 @@ func (u *UI) Config() app.Config {
 			u.closeTerminals()
 		},
 		OnCloseRequest: func(allow func()) {
-			if len(u.state.Sessions) > 0 || u.scriptWeb.dirty {
-				u.closing = true
-				u.allowClose = allow
-				u.wake.Invalidate()
-			} else {
-				u.closeFileWeb()
-				u.closeTerminals()
-				u.closeScriptWeb()
-				u.closeSessionWindows()
-				allow()
+			if !u.backend.State().Settings.ExitOnClose && u.tray != nil && u.mainWindow != nil {
+				u.mainWindow.Hide()
+				u.previewRefresh.stopTimer()
+				u.previewRefresh.serial = ""
+				return
 			}
+			if u.application != nil {
+				allow = u.application.Quit
+			}
+			u.requestExit(allow)
 		},
 	}
 }
 
 func (u *UI) onWake() {
+	if u.showRequested.Swap(false) {
+		u.showMainWindow()
+	}
 	u.state = u.backend.State()
 	if u.apps.cacheGeneration != u.state.AppCacheGeneration {
 		u.apps.bitmaps = appBitmapCache{}
@@ -913,6 +920,7 @@ func (u *UI) settings(f *flex.Frame) {
 		return
 	}
 	u.heading(f, "设置 / 常规", "按你的习惯，准备就绪。", "外观与本地文件保存设置。")
+	u.closeBehaviorSettings(f)
 	u.card(f, func() {
 		f.Row().FillWidth().Items(flex.Center).Children(func() {
 			f.Column().Grow(1).Gap(6).Children(func() {

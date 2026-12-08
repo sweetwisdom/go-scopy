@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -93,6 +95,19 @@ func (t Tools) RemovePath(ctx context.Context, serial, path string, recursive bo
 func (t Tools) Pull(ctx context.Context, serial, remote, local string) (string, error) {
 	if err := validPath(remote); err != nil {
 		return "", err
+	}
+	if runtime.GOOS == "windows" {
+		if serial == "" {
+			return "", errors.New("请先选择设备")
+		}
+		destination, err := filepath.Abs(local)
+		if err != nil {
+			return "", err
+		}
+		// CreateProcessW accepts the Unicode working directory. Give adb only
+		// the final name, so it need not interpret Windows parent paths itself.
+		out, err := t.runInDir(ctx, filepath.Dir(destination), "-s", serial, "pull", remote, filepath.Base(destination))
+		return strings.TrimSpace(string(out)), err
 	}
 	out, err := t.Device(ctx, serial, "pull", remote, local)
 	return strings.TrimSpace(string(out)), err

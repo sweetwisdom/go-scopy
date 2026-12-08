@@ -13,6 +13,7 @@ import (
 	"github.com/go-scopy/go-scopy/internal/desktop"
 	"github.com/go-scopy/go-scopy/internal/tools"
 	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/app/singleinstance"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -23,6 +24,21 @@ func main() {
 	dir := flag.String("data-dir", "", "configuration directory (defaults to the user config directory)")
 	root := flag.String("tools-root", "", "directory containing tools/scrcpy (defaults to executable directory)")
 	flag.Parse()
+	launches := make(chan struct{}, 1)
+	claim, primary, err := singleinstance.SingleInstance("dev.goscopy.desktop", os.Args[1:], func([]string) {
+		select {
+		case launches <- struct{}{}:
+		default:
+		}
+	})
+	if err != nil {
+		log.Printf("single instance: %v", err)
+		return
+	}
+	if !primary {
+		return
+	}
+	defer claim.Close()
 	if *dir == "" {
 		value, err := config.Directory()
 		if err != nil {
@@ -59,12 +75,26 @@ func main() {
 	}
 	defer backend.Close()
 	shell := desktop.New(backend)
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		for {
+			select {
+			case <-launches:
+				shell.RequestShow()
+			case <-done:
+				return
+			}
+		}
+	}()
 	var canvas ui.Canvas
 	if err = app.RunApplication(func(application *app.Application) error {
 		shell.SetApplication(application)
-		if _, err := application.OpenWindow(shell.Config(), &canvas); err != nil {
+		window, err := application.OpenWindow(shell.Config(), &canvas)
+		if err != nil {
 			return err
 		}
+		shell.BindMainWindow(window)
 		// Collect results that completed before the window bound its invalidator.
 		shell.Wake()
 		return nil

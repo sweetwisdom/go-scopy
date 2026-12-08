@@ -17,11 +17,12 @@ func TestSaveRoundTripAndRejectedWritePreservesFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Theme = "dark"
+	s.ExitOnClose = true
 	if err := Save(dir, s); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Load(dir)
-	if err != nil || got.Theme != "dark" || got.OutputDir != s.OutputDir || len(got.Devices) != 1 {
+	if err != nil || !got.ExitOnClose || got.Theme != "dark" || got.OutputDir != s.OutputDir || len(got.Devices) != 1 {
 		t.Fatalf("round trip: %+v %v", got, err)
 	}
 	previous, _ := os.ReadFile(filepath.Join(dir, "settings.json"))

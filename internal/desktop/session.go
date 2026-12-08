@@ -6,6 +6,7 @@ import (
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/go-scopy/go-scopy/internal/domain"
 	"github.com/go-scopy/go-scopy/internal/windowhost"
@@ -40,6 +41,7 @@ type sessionWindow struct {
 	foregroundPackage             string
 	foregroundErr, finishErr      error
 	islandMessage                 string
+	hideTimer                     *time.Timer
 }
 
 func (u *UI) SetApplication(application *app.Application) { u.application = application }
@@ -154,6 +156,15 @@ func (s *sessionWindow) onWake() {
 		s.native.Focus()
 	}
 	s.native.Dock(s.collapsed)
+	s.native.AutoHide(time.Now())
+	s.scheduleAutoHide()
+}
+
+func (s *sessionWindow) scheduleAutoHide() {
+	if s.hideTimer != nil {
+		s.hideTimer.Stop()
+	}
+	s.hideTimer = time.AfterFunc(100*time.Millisecond, s.wake.Invalidate)
 }
 
 // Keep the island alive until scrcpy has flushed any recording.
@@ -174,6 +185,9 @@ func (s *sessionWindow) dispose() {
 		return
 	}
 	s.disposed = true
+	if s.hideTimer != nil {
+		s.hideTimer.Stop()
+	}
 	s.cancel()
 	s.native.Release()
 	if s.owner.sessionWindows[s.session] == s {
